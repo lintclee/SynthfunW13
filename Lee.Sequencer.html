@@ -5,7 +5,7 @@
   <title>Web Audio Step Sequencer</title>
   <style>
     body { font-family: sans-serif; background: #1e1e24; color: #fff; padding: 10px; }
-    .controls { margin-bottom: 20px; display: flex; gap: 15px; align-items: center; }
+    .controls { margin-bottom: 20px; display: flex; gap: 10px; align-items: center; }
     .grid { display: grid; grid-template-columns: 30px repeat(16, 20px); gap: 4px; }  
     .step { width: 15px; height: 15px; background: #2b2b36; border: 1px solid #444; cursor: pointer; }
     .step.active { background: #00d2ff; }
@@ -16,17 +16,21 @@
 
   <div class="controls">
     <button id="playBtn">Play</button>
-    <label>BPM: <input id="bpm" type="range"  min="60" max="180" value="120"> <span id="bpmVal">120</span></label>
-    <label>steps <input id="len" type="range"  min="3" max="16" step ="1" value="8"> <span id="len">8</span></label>
+    <label>BPM: <input id="bpm" type="range"  min="60" max="240" value="120"> <span id="bpmVal">120</span></label>
+    <label># of beats <input id="len" type="range"  min="3" max="16" step ="1" value="8"> <span id="length">8</span></label>
 
   </div>
   <div class="grid" id="sequencerGrid"></div>
 
   <script>
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const notes = [523.25, 415.30, 392.00, 349.23, 277.18]; // C5, A4, G4, E4
-    const noteNames = ['C5', 'Ab4', 'G4', 'F4', 'Db4'];
+    const notes = [523.25, 415.30, 392.00, 349.23, 277.18, 69.3, 65.4]; // C5, A4, G4, E4
+    const noteNames = ['C5', 'Ab4', 'G4', 'F4', 'Db4', 'Db2', 'C2'];
     const steps = 16;
+    let beats = 8;
+
+
+
     
     // State: 4 rows x 8 steps
     const gridState = Array.from({ length: notes.length }, () => Array(steps).fill(false));
@@ -44,7 +48,7 @@
       label.style.alignSelf = 'center';
       gridEl.appendChild(label);
 
-      for (let stepIdx = 0; stepIdx < steps; stepIdx++) {
+      for (let stepIdx = 0; stepIdx < beats; stepIdx++) {
         const btn = document.createElement('button');
         btn.className = 'step';
         btn.dataset.row = rowIdx;
@@ -53,6 +57,7 @@
           gridState[rowIdx][stepIdx] = !gridState[rowIdx][stepIdx];
           btn.classList.toggle('active', gridState[rowIdx][stepIdx]);
         });
+        
         gridEl.appendChild(btn);
       }
     });
@@ -67,6 +72,10 @@
       gain.gain.setValueAtTime(0.001, time);
       gain.gain.exponentialRampToValueAtTime(0.1, time + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.001, time + 0.25);
+
+      //Filter + Envelope
+      const LP = new BiquadFilterNode();
+      LP.frequency.setValueAtTime(0.001, time);
 
       osc.connect(gain);
       gain.connect(audioCtx.destination);
@@ -88,7 +97,7 @@
         // Advance step (eighth notes)
         const secondsPerBeat = 60.0 / bpm;
         nextNoteTime += 0.5 * secondsPerBeat;
-        currentStep = (currentStep + 1) % steps;
+        currentStep = (currentStep + 1) % beats;
       }
       if (isPlaying) setTimeout(scheduler, 25);
     }
@@ -122,17 +131,19 @@
       }
     });
 
+    document.getElementById("len").addEventListener("input", (e) => {
+      beats = Number(e.target.value);
+      document.getElementById('length').textContent = beats;
+    });
+
     document.getElementById("bpm").addEventListener("input", (e) => {
       bpm = Number(e.target.value);
-      document.getElementById('#bpm').textContent = bpm;
+      document.getElementById('bpmVal').textContent = bpm;
     });
-    document.getElementById("len").addEventListener("input", (e) => {
-      steps = Number(e.target.value);
-      document.getElementById('#len').textContent = steps;
-    });
+
+    
    
    
-    looplength= Number(e.target.value);
   
   </script>
 </body>
