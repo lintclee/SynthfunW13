@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Web Audio Step Sequencer</title>
+  <style>
+    body { font-family: sans-serif; background: #1e1e24; color: #fff; padding: 10px; }
+    .controls { margin-bottom: 20px; display: flex; gap: 10px; align-items: center; }
+    .grid { display: grid; grid-template-columns: 30px repeat(32, 20px); gap: 4px; }  
+    .step { width: 15px; height: 15px; background: #2b2b36; border: 1px solid #444; cursor: pointer; }
+    .step.active { background: #00d2ff; }
+    .step.playing { border: 2px solid #ffaa00; }
+  </style>
+</head>
+<body>
+
+  <div class="controls">
+    <button id="playBtn">Play</button>
+    <label>BPM: <input id="bpm" type="range"  min="45" max="300" value="120"> <span id="bpmVal">120</span></label>
+    <label>Loop Length <input id="len" type="range"  min="2" max="32" step ="1" value="32"> <span id="length">32</span></label>
+
+  </div>
+  <div class="grid" id="sequencerGrid"></div>
+
+
+  <script>
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const notes = [523.25, 415.30, 392.00, 349.23, 277.18, 69.3, 65.4]; // C5, A4, G4, E4
+    const noteNames = ['C5', 'Ab4', 'G4', 'F4', 'Db4', 'Db2', 'C2'];
+    const steps = 32;
+    let beats = 32;
+
+    
+    // State: 4 rows x 8 steps
+    const gridState = Array.from({ length: notes.length }, () => Array(steps).fill(false));
+    let isPlaying = false;
+    let currentStep = 0;
+    let nextNoteTime = 0.0;
+    let bpm = 120;
+    const notesInQueue = [];
+
+    // 1. Build the GUI
+    const gridEl = document.getElementById('sequencerGrid');
+    notes.forEach((_, rowIdx) => {
+      const label = document.createElement('div');
+      label.textContent = noteNames[rowIdx];
+      label.style.alignSelf = 'center';
+      gridEl.appendChild(label);
+
+      for (let stepIdx = 0; stepIdx < beats; stepIdx++) {
+        const btn = document.createElement('button');
+        btn.className = 'step';
+        btn.dataset.row = rowIdx;
+        btn.dataset.step = stepIdx;
+        btn.addEventListener('click', () => {
+          gridState[rowIdx][stepIdx] = !gridState[rowIdx][stepIdx];
+          btn.classList.toggle('active', gridState[rowIdx][stepIdx]);
+        });
+        
+        gridEl.appendChild(btn);
+      }
+    });
+        // 2. Sound Generator with ADSR-style ramp
+    function triggerSynth(freq, time) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(freq, time);
+
+      gain.gain.setValueAtTime(0.001, time);
+      gain.gain.exponentialRampToValueAtTime(0.5, time + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.35, time + 0.8);
+      gain.gain.linearRampToValueAtTime(0, time + dur);
+
+      //Filter + Envelope
+      const LP = new BiquadFilterNode(audioCtx);
+      LP.frequency.setValueAtTime(200, time);
+      LP.frequency.exponentialRampToValueAtTime(1600, time+0.05);
+      LP.frequency.exponentialRampToValueAtTime(400, time+0.1);
+      LP.frequency.linearRampToValueAtTime(200, time+dur);
+
+
+      osc.connect(LP);
+      LP.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(time);
+      osc.stop(time + dur);
+    }
+        function triggerSynth2(freq, time) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(freq, time);
+
+      gain.gain.setValueAtTime(0.001, time);
+      gain.gain.exponentialRampToValueAtTime(0.5, time + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.35, time + 0.8);
+      gain.gain.linearRampToValueAtTime(0, time + dur);
+
+      //Filter + Envelope
+      const FM = new OscillatorNode(audioCtx);
+      FM.frequency.setValueAtTime(freq*2, time);
+      const FMgain = new GainNode(audioCtx);
+      FMgain.gain.value = 100
+      //LP.frequency.setValueAtTime(200, time);
+      //LP.frequency.exponentialRampToValueAtTime(1600, time+0.05);
+      //LP.frequency.exponentialRampToValueAtTime(1200, time+0.3);
+      //LP.frequency.linearRampToValueAtTime(400, time+dur);
+
+      FM.connect(FMgain);
+      FMgain.connect(osc.frequency);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(time);
+      osc.stop(time + dur);
+    }
+
+
+    // 3. Look-Ahead Audio Scheduler
+    function scheduler() {
+      while (nextNoteTime < audioCtx.currentTime + 0.1) {
+        // Schedule active notes for currentStep
+        notes.forEach((freq, rowIdx) => {
+          if (gridState[rowIdx][currentStep]) && rowIdx < 263  {
+            triggerSynth(freq, nextNoteTime);
+          }
+          else {
+            triggerSynth2(freq, nextNoteTime);
+          }
+        });
+        notesInQueue.push({ step: currentStep, time: nextNoteTime });
+
+        // Advance step (eighth notes)
+        const secondsPerBeat = 60.0 / bpm;
+        nextNoteTime += 0.25 * secondsPerBeat;
+        currentStep = (currentStep + 1) % beats;
+      }
+      if (isPlaying) setTimeout(scheduler, 25);
+    }
+
+          let dur = 60/(bpm)
+
+
+
+    // 4. Visual Playhead Loop
+    function draw() {
+      let drawStep = -1;
+      const currentTime = audioCtx.currentTime;
+      while (notesInQueue.length && notesInQueue[0].time < currentTime) {
+        drawStep = notesInQueue[0].step;
+        notesInQueue.shift();
+      }
+      if (drawStep !== -1) {
+        document.querySelectorAll('.step').forEach(el => {
+          el.classList.toggle('playing', Number(el.dataset.step) === drawStep);
+        });
+      }
+      if (isPlaying) requestAnimationFrame(draw);
+    }
+
+    // Controls
+    document.getElementById('playBtn').addEventListener('click', (e) => {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      isPlaying = !isPlaying;
+      e.target.textContent = isPlaying ? 'Stop' : 'Play';
+      if (isPlaying) {
+        currentStep = 0;
+        nextNoteTime = audioCtx.currentTime + 0.05;
+        scheduler();
+        requestAnimationFrame(draw);
+      }
+    });
+
+    document.getElementById("len").addEventListener("input", (e) => {
+      beats = Number(e.target.value);
+      document.getElementById('length').textContent = beats;
+    });
+
+    document.getElementById("bpm").addEventListener("input", (e) => {
+      bpm = Number(e.target.value);
+      document.getElementById('bpmVal').textContent = bpm;
+    });
+  
+  </script>
+</body>
+</html>

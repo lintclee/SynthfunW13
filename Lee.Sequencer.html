@@ -6,7 +6,7 @@
   <style>
     body { font-family: sans-serif; background: #1e1e24; color: #fff; padding: 10px; }
     .controls { margin-bottom: 20px; display: flex; gap: 10px; align-items: center; }
-    .grid { display: grid; grid-template-columns: 30px repeat(16, 20px); gap: 4px; }  
+    .grid { display: grid; grid-template-columns: 30px repeat(32, 20px); gap: 4px; }  
     .step { width: 15px; height: 15px; background: #2b2b36; border: 1px solid #444; cursor: pointer; }
     .step.active { background: #00d2ff; }
     .step.playing { border: 2px solid #ffaa00; }
@@ -16,8 +16,8 @@
 
   <div class="controls">
     <button id="playBtn">Play</button>
-    <label>BPM: <input id="bpm" type="range"  min="60" max="240" value="120"> <span id="bpmVal">120</span></label>
-    <label># of beats <input id="len" type="range"  min="3" max="16" step ="1" value="8"> <span id="length">8</span></label>
+    <label>BPM: <input id="bpm" type="range"  min="45" max="300" value="120"> <span id="bpmVal">120</span></label>
+    <label>Loop Length <input id="len" type="range"  min="2" max="32" step ="1" value="32"> <span id="length">32</span></label>
 
   </div>
   <div class="grid" id="sequencerGrid"></div>
@@ -26,8 +26,8 @@
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     const notes = [523.25, 415.30, 392.00, 349.23, 277.18, 69.3, 65.4]; // C5, A4, G4, E4
     const noteNames = ['C5', 'Ab4', 'G4', 'F4', 'Db4', 'Db2', 'C2'];
-    const steps = 16;
-    let beats = 8;
+    const steps = 32;
+    let beats = 32;
 
 
 
@@ -62,28 +62,7 @@
       }
     });
 
-    // 2. Sound Generator with ADSR-style ramp
-    function triggerSynth(freq, time) {
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = 'square';
-      osc.frequency.setValueAtTime(freq, time);
-
-      gain.gain.setValueAtTime(0.001, time);
-      gain.gain.exponentialRampToValueAtTime(0.1, time + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.25);
-
-      //Filter + Envelope
-      const LP = new BiquadFilterNode();
-      LP.frequency.setValueAtTime(0.001, time);
-
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(time);
-      osc.stop(time + 0.26);
-    }
-
-    // 3. Look-Ahead Audio Scheduler
+    // 2. Look-Ahead Audio Scheduler
     function scheduler() {
       while (nextNoteTime < audioCtx.currentTime + 0.1) {
         // Schedule active notes for currentStep
@@ -96,11 +75,41 @@
 
         // Advance step (eighth notes)
         const secondsPerBeat = 60.0 / bpm;
-        nextNoteTime += 0.5 * secondsPerBeat;
+        nextNoteTime += 0.25 * secondsPerBeat;
         currentStep = (currentStep + 1) % beats;
       }
       if (isPlaying) setTimeout(scheduler, 25);
     }
+
+          let dur = 60/(bpm)
+
+        // 3. Sound Generator with ADSR-style ramp
+    function triggerSynth(freq, time) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(freq, time);
+
+      gain.gain.setValueAtTime(0.001, time);
+      gain.gain.exponentialRampToValueAtTime(0.5, time + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.35, time + 0.8);
+      gain.gain.linearRampToValueAtTime(0, time + dur);
+
+      //Filter + Envelope
+      const LP = new BiquadFilterNode(audioCtx);
+      LP.frequency.setValueAtTime(200, time);
+      LP.frequency.exponentialRampToValueAtTime(1600, time+0.05);
+      LP.frequency.exponentialRampToValueAtTime(1200, time+0.3);
+      LP.frequency.linearRampToValueAtTime(400, time+dur);
+
+
+      osc.connect(LP);
+      LP.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(time);
+      osc.stop(time + dur);
+    }
+
 
     // 4. Visual Playhead Loop
     function draw() {
