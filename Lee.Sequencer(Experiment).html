@@ -114,12 +114,12 @@ let maxCO = 2600
       vib.frequency.value = 4
 
       const vibAmt = new GainNode(audioCtx);
-      vibAmt.gain = 25
+      vibAmt.gain = 400
 
       vib.connect(vibAmt);
-      vibAmt.connect(osc.frequenc)
+      vibAmt.connect(osc.frequency)
       osc.connect(LP);
-      osc2.connect(LP);
+      //osc2.connect(LP);
       LP.connect(gain);
       gain.connect(audioCtx.destination);
       vib.start(time);
@@ -221,6 +221,8 @@ let maxCO = 2600
       }
       if (isPlaying) requestAnimationFrame(draw);
     }
+
+    const delay = new DelayNode(audioCtx)
 
     // Controls
     document.getElementById('playBtn').addEventListener('click', (e) => {
