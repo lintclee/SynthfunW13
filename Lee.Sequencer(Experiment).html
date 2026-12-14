@@ -19,18 +19,27 @@
     <label>BPM: <input id="bpm" type="range"  min="45" max="300" value="120"> <span id="bpmVal">120</span></label>
     <label>Loop Length <input id="len" type="range"  min="2" max="32" step ="1" value="32"> <span id="length">32</span></label>
     <label>Melody Brightness <input id= "maxcutoff" type="range" min="1200" max="5000" step = "10" value = "2600"></label>
-     <button id="Delay On">Delay On</button>
-      <button id="Delay Off">Delay Off</button>
+    <label>Wobble <input id= "wob" type="range" min="0.1" max="0.4" step = "0.000001" value = "0.1"></label>
+
+    
+      <button id="surprise">Surprise Me!</button>
 
   </div>
   <div class= "grid" id="sequencerGrid"></div>
   <div class= "grid" id="BassGrid"></div>
-   
 
+  <label>Click the Slider to start the Delay</label>
+<div>
+  <label>Delay Time (16th notes)<input id="dlytm" type="range" min="0.25" max = "2" step="0.25" value="0.25"></label>
+  <label>Delay Time (out of tempo)<input id="dlytm2" type="range" min="0.03" max = "1.5" step="0.001" value="0.66"></label>
+  <label>Feedback <input id="fdbk" type="range" min="0.1", max ="0.75" step = "0.01" value="0.25"> </label>
+     <button id="Delay Off">Delay Off</button> </div>
+
+<label></label>
 
   <script>
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const notes = [1046.5, 830.61, 783.99, 698.46, 554.37, 523.25, 415.30, 392.00, 349.23, 277.18, 261.63, ]; // C5, A4, G4, E4
+    const notes = [1046.5, 830.61, 783.99, 698.46, 554.37, 523.25, 415.30, 392.00, 349.23, 277.18, 261.63]; // C5, A4, G4, E4
     const noteNames = ['C6', 'Ab5', 'G5', 'F5', 'Db5', 'C5', 'Ab4', 'G4', 'F4', 'Db4', 'C4'];
     const Bassnotes = [207.65, 196, 174.6, 138.49, 130.8, 103.8, 98, 87.3, 69.3, 65.4, 51.9, 49, 32.701];
     const BassnoteNames = ['Ab3', 'G3', 'F3', 'Db3', 'C3', 'Ab2', 'G2', 'F2', 'Db2', 'C2', 'Ab1', 'G1', 'C1'];
@@ -46,7 +55,7 @@
     let currentStep = 0;
     let nextNoteTime = 0.0;
     let bpm = 120;
-    let DT = 0
+    let wobble = 0.1
     const notesInQueue = [];
 
    
@@ -94,11 +103,26 @@
    
 
 let maxCO = 2600
-document.getElementById('Delay On').addEventListener('click', (e) => {
-      DT = 90/bpm
+let fdbk = 0.25
+let DLT = 0
+
+  document.getElementById('fdbk').addEventListener('input', (e)=>{
+fdbk = Number(e.target.value);
+});
+
+  document.getElementById('dlytm').addEventListener('input', (e)=>{
+  DLT = Number(e.target.value);
+});
+  document.getElementById('dlytm2').addEventListener('input', (e)=>{
+  DLT = Number(e.target.value);
+});
+
+  document.getElementById('Delay Off').addEventListener('click', (e) => {
+          DLT = 0 
+          fdbk = 0
     });
-    document.getElementById('Delay Off').addEventListener('click', (e) => {
-          DT = 0 
+    document.getElementById('wob').addEventListener('input', (e)=>{
+      wobble = Number(e.target.value);
     });
         // 2. Sound Generator with ADSR-style ramp
     function triggerSynth(freq, time) {
@@ -106,48 +130,55 @@ document.getElementById('Delay On').addEventListener('click', (e) => {
       const osc2 = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       const delay = new DelayNode(audioCtx);
-      delay.delayTime.setValueAtTime(DT, time);
+      delay.delayTime.setValueAtTime((60/bpm)*DLT, time);
       const feedback = new GainNode(audioCtx);
-      feedback.gain.value=0.45;
+      feedback.gain.setValueAtTime(fdbk, time);
 
       osc.type = 'sawtooth';
-      osc2.type = 'sawtooth';
       osc.frequency.setValueAtTime(freq, time);
-      osc2.frequency.setValueAtTime(freq*1.01, time);
+      osc2.frequency.setValueAtTime(freq*2, time);
 
       gain.gain.setValueAtTime(0.001, time);
-      gain.gain.exponentialRampToValueAtTime(0.3, time + 0.07);
-      gain.gain.exponentialRampToValueAtTime(0.1, time + 0.3);
+      gain.gain.exponentialRampToValueAtTime(0.2, time + 0.09);
+      gain.gain.exponentialRampToValueAtTime(0.08, time + 0.3);
       gain.gain.linearRampToValueAtTime(0, time + dur);
 
       //Filter + Envelope
       const LP = new BiquadFilterNode(audioCtx);
       LP.type = "lowpass"
-      LP.Q = 20
-      LP.frequency.setValueAtTime(800, time);
-      LP.frequency.exponentialRampToValueAtTime(maxCO, time+0.009);
-      LP.frequency.linearRampToValueAtTime(800, time + dur);
+      LP.Q = 0.25
+      LP.frequency.setValueAtTime(400, time);
+      LP.frequency.exponentialRampToValueAtTime(maxCO, time+0.25);
+      LP.frequency.linearRampToValueAtTime(400, time + dur);
+
+      const DelayTone = new BiquadFilterNode(audioCtx);
+      DelayTone.type = "lowpass"
+      DelayTone.Q = 1200
 
       const vib = new OscillatorNode(audioCtx);
-      vib.frequency.value = 4
+      vib.frequency.value = 1/(20/bpm)
 
       const vibAmt = new GainNode(audioCtx);
-      vibAmt.gain = 400
+      vibAmt.gain.value = freq*wobble**2
 
       vib.connect(vibAmt);
       vibAmt.connect(osc.frequency)
+      vibAmt.connect(osc2.frequency)
       osc.connect(LP);
       osc2.connect(LP);
       LP.connect(gain); 
       gain.connect(delay);
       delay.connect(feedback);
       feedback.connect(delay);
-      delay.connect(audioCtx.destination);
+      delay.connect(DelayTone);
+      DelayTone.connect(audioCtx.destination);
       gain.connect(audioCtx.destination);
       vib.start(time);
       vib.stop(time+dur);
       osc.start(time);
+      osc2.start(time);
       osc.stop(time + dur);
+      osc2.stop(time + dur);
 
     }
         function triggerSynth2(freq, time) {
@@ -155,9 +186,9 @@ document.getElementById('Delay On').addEventListener('click', (e) => {
       const osc2 = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       const delay = new DelayNode(audioCtx);
-      delay.delayTime.setValueAtTime(DT/2, time);
+      delay.delayTime.setValueAtTime((60/bpm)*DLT, time);
       const feedback = new GainNode(audioCtx);
-      feedback.gain.value=0.75;
+      feedback.gain.setValueAtTime(fdbk, time);
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, time);
       osc2.frequency.setValueAtTime(freq*2, time);
@@ -184,6 +215,11 @@ document.getElementById('Delay On').addEventListener('click', (e) => {
       LP.frequency.exponentialRampToValueAtTime(1800, time+0.25);
       LP.frequency.linearRampToValueAtTime(1000, time+dur2);
 
+      const DelayTone = new BiquadFilterNode(audioCtx);
+      DelayTone.type = "highpass"
+      DelayTone.Q = 700
+
+
 
       FM.connect(FMgain);
       FMgain.connect(osc.frequency);
@@ -192,7 +228,8 @@ document.getElementById('Delay On').addEventListener('click', (e) => {
       osc2.connect(LP);
       LP.connect(gain);
       gain.connect(delay);
-      delay.connect(feedback);
+      delay.connect(DelayTone);
+      DelayTone.connect(feedback);
       feedback.connect(delay);
       delay.connect(audioCtx.destination);
       gain.connect(audioCtx.destination);
@@ -241,7 +278,7 @@ document.getElementById('Delay On').addEventListener('click', (e) => {
     
 
 
-          let dur = 145/(bpm)
+          let dur = 165/(bpm)
           let dur2 = 45/(bpm)
 
 
@@ -262,9 +299,58 @@ document.getElementById('Delay On').addEventListener('click', (e) => {
       if (isPlaying) requestAnimationFrame(draw);
     }
 
+
+    function playrandomnote(carrier, modulator, duration) {
+      let now = audioCtx.currentTime
+      osc = new OscillatorNode(audioCtx);
+      osc.frequency.value = carrier
+      mod = new OscillatorNode(audioCtx);
+      mod.frequency.value = modulator
+      gain = new GainNode(audioCtx);
+      modAmt = new GainNode(audioCtx);
+      gain.gain.setValueAtTime(0.00001, now);
+      gain.gain.exponentialRampToValueAtTime(0.3, now + duration*0.2)
+      gain.gain.exponentialRampToValueAtTime(0.1, now + duration*0.5)
+      gain.gain.exponentialRampToValueAtTime(0.00001,  now +duration)
+      modAmt.gain.setValueAtTime(1, now);
+      modAmt.gain.exponentialRampToValueAtTime(2000, now + duration*0.35)
+      modAmt.gain.exponentialRampToValueAtTime(1000, now + duration*0.65)
+      modAmt.gain.exponentialRampToValueAtTime(1, now + duration)
+
+      mod.connect(modAmt);
+      modAmt.connect(osc.frequency);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      osc.start(now);
+      mod.start(now);
+      osc.stop(now+duration);
+      mod.stop(now+duration);
+    };
+        const randPitch = [1046.5, 830.61, 783.99, 698.46, 554.37, 523.25, 415.30, 392.00, 349.23, 277.18, 261.63];
+        const randMod = [1046.5, 830.61, 783.99, 698.46, 554.37, 523.25, 415.30, 392.00, 349.23, 277.18, 261.63];
+        const randDur = [1.5, 1.75, 2.25, 3, 3.75, 4.5, 5, 6.25, 8, 9];
+
+        const randomPitch = function() {
+            let randomNote = randPitch[Math.floor(Math.random() * randPitch.length)];
+            return randomNote;
+        };
+          const randomMod = function() {
+            let Mod = randMod[Math.floor(Math.random() * randMod.length)];
+            return Mod;
+        };
+        const randomDur = function() {
+            let dur3 = randDur[Math.floor(Math.random() * randDur.length)];
+            return dur3;
+        };
+
+document.getElementById('surprise').addEventListener('click', (e) => {
+  playrandomnote(randomPitch(), randomMod(), randomDur());
+});
    
 
     // Controls
+
     document.getElementById('playBtn').addEventListener('click', (e) => {
       if (audioCtx.state === 'suspended') audioCtx.resume();
       isPlaying = !isPlaying;
